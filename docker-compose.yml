@@ -45,7 +45,7 @@ services:
 
   # Serviço de desenvolvimento Go (opcional)
   go-dev:
-    image: golang:1.21
+    image: golang:1.26.6
     container_name: awstools-go-dev
     volumes:
       - .:/app
@@ -53,7 +53,9 @@ services:
     environment:
       AWS_ACCESS_KEY_ID: minioadmin
       AWS_SECRET_ACCESS_KEY: minioadmin
+      AWS_REGION: us-east-1
       AWS_S3_ENDPOINT: http://minio:9000
+      AWS_S3_BUCKET: estellarx
       AWS_TEST_BUCKET: estellarx
     depends_on:
       - minio

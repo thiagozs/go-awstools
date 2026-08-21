@@ -1,12 +1,10 @@
-.PHONY: help build test test-integration test-unit clean run-example run-streaming deps minio-start minio-stop
+.PHONY: help build test test-integration test-unit clean run-example run-streaming deps minio-start minio-stop vuln
 
 # Variáveis
 GOCMD=go
 GOBUILD=$(GOCMD) build
 GOTEST=$(GOCMD) test
 GOCLEAN=$(GOCMD) clean
-GOGET=$(GOCMD) get
-BINARY_NAME=awstools-example
 MINIO_PORT=9000
 MINIO_CONSOLE_PORT=9001
 
@@ -22,17 +20,13 @@ help: ## Mostrar esta ajuda
 
 deps: ## Instalar dependências
 	@echo "$(GREEN)Instalando dependências...$(NC)"
-	$(GOGET) github.com/aws/aws-sdk-go-v2
-	$(GOGET) github.com/aws/aws-sdk-go-v2/config
-	$(GOGET) github.com/aws/aws-sdk-go-v2/credentials
-	$(GOGET) github.com/aws/aws-sdk-go-v2/service/s3
-	$(GOGET) github.com/aws/aws-sdk-go-v2/feature/s3/manager
+	$(GOCMD) mod download
 	@echo "$(GREEN)✓ Dependências instaladas$(NC)"
 
 build: ## Compilar o código
 	@echo "$(GREEN)Compilando...$(NC)"
-	$(GOBUILD) -v -o $(BINARY_NAME) .
-	@echo "$(GREEN)✓ Build completo: $(BINARY_NAME)$(NC)"
+	$(GOBUILD) -v ./...
+	@echo "$(GREEN)✓ Biblioteca e exemplos compilados$(NC)"
 
 test: ## Executar todos os testes
 	@echo "$(GREEN)Executando testes...$(NC)"
@@ -49,6 +43,7 @@ test-integration: ## Executar testes de integração (requer AWS/MinIO)
 	@echo "$(YELLOW)Certifique-se de configurar as variáveis de ambiente:$(NC)"
 	@echo "  AWS_ACCESS_KEY_ID"
 	@echo "  AWS_SECRET_ACCESS_KEY"
+	@echo "  AWS_S3_BUCKET"
 	@echo "  AWS_TEST_BUCKET"
 	$(GOTEST) -v -race ./...
 	@echo "$(GREEN)✓ Testes de integração concluídos$(NC)"
@@ -65,7 +60,6 @@ coverage: test ## Gerar relatório de cobertura
 clean: ## Limpar arquivos gerados
 	@echo "$(GREEN)Limpando...$(NC)"
 	$(GOCLEAN)
-	rm -f $(BINARY_NAME)
 	rm -f coverage.out coverage.html
 	rm -f /tmp/helloworld*.txt
 	@echo "$(GREEN)✓ Limpeza concluída$(NC)"
@@ -113,7 +107,9 @@ setup-env: ## Criar arquivo .env com variáveis de exemplo
 	@echo "export AWS_ACCESS_KEY_ID=minioadmin" >> .env
 	@echo "export AWS_SECRET_ACCESS_KEY=minioadmin" >> .env
 	@echo "export AWS_SESSION_TOKEN=" >> .env
+	@echo "export AWS_REGION=us-east-1" >> .env
 	@echo "export AWS_S3_ENDPOINT=http://localhost:9000" >> .env
+	@echo "export AWS_S3_BUCKET=estellarx" >> .env
 	@echo "export AWS_TEST_BUCKET=estellarx" >> .env
 	@echo "" >> .env
 	@echo "# Para usar: source .env" >> .env
@@ -127,7 +123,7 @@ run-example: ## Executar exemplo completo
 		echo "$(YELLOW)Execute: make setup-env && source .env$(NC)"; \
 		exit 1; \
 	fi
-	$(GOCMD) run example_updated.go
+	$(GOCMD) run ./examples/updated
 
 run-streaming: ## Executar exemplo de streaming
 	@echo "$(GREEN)Executando exemplo de streaming...$(NC)"
@@ -136,12 +132,12 @@ run-streaming: ## Executar exemplo de streaming
 		echo "$(YELLOW)Execute: make setup-env && source .env$(NC)"; \
 		exit 1; \
 	fi
-	$(GOCMD) run example_streaming.go
+	$(GOCMD) run ./examples/streaming
 
 quick-test: minio-start setup-env ## Setup completo + executar exemplo
 	@echo "$(GREEN)Aguardando MinIO inicializar...$(NC)"
 	@sleep 5
-	@bash -c "source .env && $(GOCMD) run example_updated.go"
+	@bash -c "source .env && $(GOCMD) run ./examples/updated"
 
 fmt: ## Formatar código
 	@echo "$(GREEN)Formatando código...$(NC)"
@@ -150,9 +146,6 @@ fmt: ## Formatar código
 
 lint: ## Executar linter
 	@echo "$(GREEN)Executando linter...$(NC)"
-	@command -v golangci-lint >/dev/null 2>&1 || \
-		(echo "$(YELLOW)Instalando golangci-lint...$(NC)" && \
-		curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/master/install.sh | sh -s -- -b $(go env GOPATH)/bin)
 	golangci-lint run ./...
 	@echo "$(GREEN)✓ Linting completo$(NC)"
 
@@ -169,14 +162,18 @@ docker-test: ## Executar testes em container Docker
 	docker run --rm \
 		-v $(PWD):/app \
 		-w /app \
-		golang:1.21 \
+		golang:1.26.6 \
 		sh -c "go mod download && go test -v ./..."
 
 install-tools: ## Instalar ferramentas de desenvolvimento
 	@echo "$(GREEN)Instalando ferramentas...$(NC)"
-	$(GOGET) -u github.com/golangci/golangci-lint/cmd/golangci-lint
-	$(GOGET) -u golang.org/x/tools/cmd/goimports
+	$(GOCMD) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.13.1
+	$(GOCMD) install golang.org/x/tools/cmd/goimports@v0.49.0
+	$(GOCMD) install golang.org/x/vuln/cmd/govulncheck@v1.7.0
 	@echo "$(GREEN)✓ Ferramentas instaladas$(NC)"
+
+vuln: ## Verificar vulnerabilidades conhecidas
+	govulncheck ./...
 
 mod-tidy: ## Limpar go.mod
 	@echo "$(GREEN)Executando go mod tidy...$(NC)"

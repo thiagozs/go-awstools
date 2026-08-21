@@ -1,6 +1,16 @@
 package awstools
 
-type Options func(*AWSToolsParams) error
+import (
+	"fmt"
+	"net/url"
+)
+
+// Option configures AWSTools.
+type Option func(*AWSToolsParams) error
+
+// Options is kept as an alias for backward compatibility.
+// Deprecated: use Option.
+type Options = Option
 
 type AWSToolsParams struct {
 	region       string
@@ -16,6 +26,9 @@ type AWSToolsParams struct {
 func newAWSToolsParams(opts ...Options) (*AWSToolsParams, error) {
 	awsToolsParams := &AWSToolsParams{}
 	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
 		if err := opt(awsToolsParams); err != nil {
 			return nil, err
 		}
@@ -26,6 +39,30 @@ func newAWSToolsParams(opts ...Options) (*AWSToolsParams, error) {
 	}
 	if awsToolsParams.workersRLS == 0 {
 		awsToolsParams.workersRLS = 4
+	}
+	if awsToolsParams.bufferLimit < 0 {
+		return nil, fmt.Errorf("buffer limit must not be negative")
+	}
+	if awsToolsParams.workersRLS < 0 {
+		return nil, fmt.Errorf("worker count must not be negative")
+	}
+	if (awsToolsParams.accessKeyID == "") != (awsToolsParams.secretKey == "") {
+		return nil, fmt.Errorf("access key ID and secret key must be provided together")
+	}
+	if awsToolsParams.sessionToken != "" && awsToolsParams.accessKeyID == "" {
+		return nil, fmt.Errorf("session token requires an access key ID and secret key")
+	}
+	if awsToolsParams.endpoint != "" {
+		u, err := url.ParseRequestURI(awsToolsParams.endpoint)
+		if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+			return nil, fmt.Errorf("endpoint must be an absolute HTTP or HTTPS URL")
+		}
+		if awsToolsParams.disableSSL {
+			u.Scheme = "http"
+			awsToolsParams.endpoint = u.String()
+		}
+	} else if awsToolsParams.disableSSL {
+		return nil, fmt.Errorf("DisableSSL requires a custom endpoint")
 	}
 	return awsToolsParams, nil
 }
@@ -148,4 +185,8 @@ func (p *AWSToolsParams) SetAmountWorkersRLS(workersRLS int) {
 
 func (p *AWSToolsParams) SetEndpoint(endpoint string) {
 	p.endpoint = endpoint
+}
+
+func (p *AWSToolsParams) SetDisableSSL(disable bool) {
+	p.disableSSL = disable
 }

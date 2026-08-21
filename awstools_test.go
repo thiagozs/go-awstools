@@ -216,7 +216,7 @@ func TestUploadDownloadIntegration(t *testing.T) {
 	if err := os.WriteFile(tmpFile, content, 0644); err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
-	defer os.Remove(tmpFile)
+	defer func() { _ = os.Remove(tmpFile) }()
 
 	// Upload
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -229,7 +229,7 @@ func TestUploadDownloadIntegration(t *testing.T) {
 
 	// Download
 	downloadPath := "/tmp/test-download.txt"
-	defer os.Remove(downloadPath)
+	defer func() { _ = os.Remove(downloadPath) }()
 
 	if err := tools.DownloadFileFromS3WithContext(ctx, bucket, remoteName, downloadPath); err != nil {
 		t.Fatalf("Download failed: %v", err)
@@ -318,7 +318,7 @@ func TestCopyMoveIntegration(t *testing.T) {
 	if err := os.WriteFile(tmpFile, []byte("test content"), 0644); err != nil {
 		t.Fatalf("Failed to create test file: %v", err)
 	}
-	defer os.Remove(tmpFile)
+	defer func() { _ = os.Remove(tmpFile) }()
 
 	source := "test-source-" + time.Now().Format("20060102150405") + ".txt"
 	dest := "test-dest-" + time.Now().Format("20060102150405") + ".txt"
@@ -401,10 +401,4 @@ func BenchmarkIncLineConcurrent(b *testing.B) {
 			tools.IncLine(ref)
 		}
 	})
-}
-
-// Exemplo de tipo verificação - compilará apenas se os tipos estiverem corretos
-func _typeCheck() {
-	var _ []types.Object
-	var _ []types.Bucket
 }

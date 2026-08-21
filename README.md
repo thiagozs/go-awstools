@@ -5,6 +5,8 @@ Biblioteca Go para interação simplificada com AWS S3 usando AWS SDK Go v2.
 ## Características
 
 - ✅ **AWS SDK v2**: Migrado para a versão mais moderna e eficiente
+- ✅ **Transfer Manager**: Uploads e downloads multipart com a API atual da AWS
+- ✅ **Credential Chain**: Suporte a ambiente, profiles, SSO e IAM Roles
 - ✅ **Context Support**: Controle total de timeouts e cancelamento
 - ✅ **Streaming**: Processamento paralelo de arquivos grandes linha por linha
 - ✅ **MinIO Compatible**: Funciona com S3 e MinIO
@@ -24,7 +26,12 @@ go get github.com/thiagozs/go-awstools
 ```go
 import "github.com/thiagozs/go-awstools"
 
-// AWS S3 padrão
+// AWS S3 padrão: usa a cadeia de credenciais do SDK
+tools, err := awstools.NewAWSTools(
+    awstools.WithRegion("us-east-1"),
+)
+
+// Credenciais estáticas explícitas (útil para testes e serviços compatíveis)
 tools, err := awstools.NewAWSTools(
     awstools.WithAccessKeyID("your-access-key"),
     awstools.WithSecretKey("your-secret-key"),
@@ -34,10 +41,9 @@ tools, err := awstools.NewAWSTools(
 // MinIO ou S3 compatível
 tools, err := awstools.NewAWSTools(
     awstools.WithAccessKeyID("minioadmin"),
-    awstools.WithSecretKey("minioadmin"),
-    awstools.WithRegion("us-east-1"),
-    awstools.WithEndpoint("http://localhost:9000"),
-    awstools.WithDisableSSL(true),
+	awstools.WithSecretKey("minioadmin"),
+	awstools.WithRegion("us-east-1"),
+	awstools.WithEndpoint("http://localhost:9000"),
 )
 ```
 
@@ -95,6 +101,11 @@ for _, bucket := range buckets {
 
 Processa arquivos grandes linha por linha com workers paralelos:
 
+O callback pode ser executado concorrentemente e a ordem das linhas não é
+garantida quando há mais de um worker. O callback deve proteger qualquer estado
+compartilhado. Erros retornados pelo callback cancelam a operação e são entregues
+no canal de erros.
+
 ```go
 // Definir callback
 callback := func(line string) error {
@@ -146,7 +157,7 @@ err := tools.DeleteFileInS3("my-bucket", "file-to-delete.txt")
 ## Opções de Configuração
 
 ```go
-type Options func(*AWSToolsParams) error
+type Option func(*AWSToolsParams) error
 
 // Opções disponíveis:
 WithAccessKeyID(string)        // Access Key ID
@@ -154,7 +165,7 @@ WithSecretKey(string)          // Secret Access Key
 WithSessionToken(string)       // Session Token (opcional)
 WithRegion(string)             // Região AWS
 WithEndpoint(string)           // Endpoint customizado (MinIO)
-WithDisableSSL(bool)           // Desabilitar SSL
+WithDisableSSL(bool)           // Usa HTTP em um endpoint customizado
 WithAmountWorkersRLS(int)      // Número de workers para streaming
 WithBufferLimit(int)           // Tamanho do buffer de linhas
 ```
@@ -190,14 +201,13 @@ go test -v
 go test -bench=. -benchmem
 ```
 
-## Performance
+## Implementação
 
-Comparado ao SDK v1:
-
-- **60% menos alocações** de memória
-- **10-20% maior throughput**
-- **Melhor controle** de timeouts com context
-- **Suporte nativo** a Go modules
+- Uploads e downloads usam o S3 Transfer Manager.
+- Downloads são gravados em arquivo temporário e substituem o destino somente
+  depois da conclusão bem-sucedida.
+- A listagem percorre todas as páginas retornadas pelo S3.
+- Operações com `context.Context` suportam timeout e cancelamento.
 
 ## Exemplos Completos
 
@@ -209,17 +219,25 @@ Veja o arquivo [examples/usage/examples.go](examples/usage/examples.go) para exe
 - Padrões de cancelamento
 - Tratamento de erros
 
+Os exemplos executáveis usam `AWS_REGION`, `AWS_ACCESS_KEY_ID`,
+`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_S3_ENDPOINT` e
+`AWS_S3_BUCKET`. Os testes de integração usam `AWS_TEST_BUCKET`. Os nomes
+`MINIO_ENDPOINT`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` e `MINIO_BUCKET` são
+aceitos como fallback nos exemplos.
+
 ## Troubleshooting
 
 ### Erro de SSL com MinIO
 
-Use `WithDisableSSL(true)` ao configurar endpoint customizado:
+O esquema de `AWS_S3_ENDPOINT` controla o transporte. Use `http://` apenas em
+desenvolvimento local sem TLS. Em endpoints `https://`, configure uma CA
+confiável; `WithDisableSSL(true)` muda o esquema para HTTP e não ignora erros de
+certificado:
 
 ```go
 tools, err := awstools.NewAWSTools(
-    awstools.WithEndpoint("http://localhost:9000"),
-    awstools.WithDisableSSL(true),
-    // ...
+	awstools.WithEndpoint("http://localhost:9000"),
+	// ...
 )
 ```
 
@@ -240,6 +258,14 @@ Este projeto é distribuído sob a licença MIT. Consulte o arquivo [LICENSE](LI
 ## Contribuindo
 
 Pull requests são bem-vindos! Para mudanças maiores, por favor abra uma issue primeiro.
+
+Antes de enviar uma mudança, execute:
+
+```bash
+make test-unit
+make vet
+make vuln
+```
 
 ## Autor
 

@@ -183,16 +183,16 @@ Para trabalhar sem listar todos os buckets:
 x509: certificate signed by unknown authority
 ```
 
-**Solução**: Use `WithDisableSSL(true)` para desenvolvimento local:
+**Solução**: para MinIO local sem TLS, use explicitamente um endpoint HTTP:
 
 ```go
 opts := []awstools.Options{
-    awstools.WithEndpoint("http://localhost:9000"),
-    awstools.WithDisableSSL(true),
+	awstools.WithEndpoint("http://localhost:9000"),
 }
 ```
 
-⚠️ **Nunca desabilite SSL em produção!**
+Para endpoints HTTPS, instale a CA correta. `WithDisableSSL(true)` troca HTTPS
+por HTTP; ela não desabilita a validação de certificados.
 
 ### Connection Refused
 

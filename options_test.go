@@ -120,3 +120,41 @@ func TestSetAWSToolsParams(t *testing.T) {
 	}
 
 }
+
+func TestNewAWSToolsParamsValidation(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name string
+		opts []Options
+	}{
+		{name: "negative buffer", opts: []Options{WithBufferLimit(-1)}},
+		{name: "negative workers", opts: []Options{WithAmountWorkersRLS(-1)}},
+		{name: "access key without secret", opts: []Options{WithAccessKeyID("key")}},
+		{name: "secret without access key", opts: []Options{WithSecretKey("secret")}},
+		{name: "token without keys", opts: []Options{WithSessionToken("token")}},
+		{name: "invalid endpoint", opts: []Options{WithEndpoint("localhost:9000")}},
+		{name: "disable SSL without endpoint", opts: []Options{WithDisableSSL(true)}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := newAWSToolsParams(tt.opts...); err == nil {
+				t.Fatal("expected validation error")
+			}
+		})
+	}
+}
+
+func TestDisableSSLUsesHTTPForCustomEndpoint(t *testing.T) {
+	t.Parallel()
+	params, err := newAWSToolsParams(
+		WithEndpoint("https://localhost:9000"),
+		WithDisableSSL(true),
+	)
+	if err != nil {
+		t.Fatalf("new params: %v", err)
+	}
+	if params.Endpoint() != "http://localhost:9000" {
+		t.Fatalf("unexpected endpoint: %q", params.Endpoint())
+	}
+}

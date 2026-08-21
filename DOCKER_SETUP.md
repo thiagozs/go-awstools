@@ -35,7 +35,7 @@ docker-compose logs -f
 
 ### 3. Go Development (Opcional)
 
-- Container com Go 1.21
+- Container com Go 1.26.6
 - Variáveis de ambiente pré-configuradas
 - Volume montado no diretório atual
 
@@ -53,7 +53,10 @@ sleep 10
 # 3. Configurar variáveis de ambiente
 export AWS_ACCESS_KEY_ID=minioadmin
 export AWS_SECRET_ACCESS_KEY=minioadmin
+export AWS_REGION=us-east-1
 export AWS_S3_ENDPOINT=http://localhost:9000
+export AWS_S3_BUCKET=estellarx
+export AWS_TEST_BUCKET=estellarx
 
 # 4. Executar seu código
 go run main.go
@@ -80,13 +83,13 @@ go test -v ./...
 
 ```bash
 # Executar exemplo
-docker-compose exec go-dev go run example_updated.go
+docker-compose exec go-dev go run ./examples/updated
 
 # Executar testes
 docker-compose exec go-dev go test -v ./...
 
 # Executar streaming
-docker-compose exec go-dev go run example_streaming.go
+docker-compose exec go-dev go run ./examples/streaming
 ```
 
 ## Comandos Úteis

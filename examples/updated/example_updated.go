@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"fmt"
 	"log"
@@ -10,31 +11,13 @@ import (
 	"time"
 
 	"github.com/thiagozs/go-awstools"
-
-	utils "github.com/thiagozs/go-xutils"
-	"golang.org/x/text/cases"
-	"golang.org/x/text/language"
+	"github.com/thiagozs/go-awstools/examples/internal/exampleconfig"
 )
 
 func main() {
-	accessKeyID := envOrDefault("AWS_ACCESS_KEY_ID", "minioadmin")
-	secretAccessKey := envOrDefault("AWS_SECRET_ACCESS_KEY", "minioadmin")
-	sessionToken := os.Getenv("AWS_SESSION_TOKEN")
-	endpoint := envOrDefault("AWS_S3_ENDPOINT", "http://localhost:9000")
-	bucketName := envOrDefault("AWS_S3_BUCKET", "estellarx")
+	env := exampleconfig.Load("estellarx")
 
-	u := utils.New()
-
-	opts := []awstools.Options{
-		awstools.WithRegion("us-east-1"),
-		awstools.WithAccessKeyID(accessKeyID),
-		awstools.WithSecretKey(secretAccessKey),
-		awstools.WithSessionToken(sessionToken),
-		awstools.WithEndpoint(endpoint),
-		awstools.WithDisableSSL(true),
-	}
-
-	t, err := awstools.NewAWSTools(opts...)
+	t, err := awstools.NewAWSTools(env.Options()...)
 	if err != nil {
 		log.Fatalf("Failed to create AWSTools: %s", err)
 	}
@@ -44,27 +27,38 @@ func main() {
 	defer cancel()
 
 	log.Println("Create file /tmp/helloworld.txt")
-	if err := u.Files().SaveFile("/tmp/helloworld.txt", []byte("Hello World!\n")); err != nil {
+	generatedFile, err := os.Create("/tmp/helloworld.txt")
+	if err != nil {
 		log.Fatalf("Failed to create file: %s", err)
+	}
+	writer := bufio.NewWriter(generatedFile)
+	if _, err := writer.WriteString("Hello World!\n"); err != nil {
+		log.Fatalf("Failed to write file: %s", err)
 	}
 
 	log.Println("Appending lorem ipsum text...")
 	for i := 0; i < 10000; i++ {
-		if err := u.Files().AppendFile("/tmp/helloworld.txt", []byte(GenRandomLorem(100)+"\n")); err != nil {
+		if _, err := writer.WriteString(GenRandomLorem(100) + "\n"); err != nil {
 			log.Fatalf("Failed to append to file: %s", err)
 		}
+	}
+	if err := writer.Flush(); err != nil {
+		log.Fatalf("Failed to flush file: %s", err)
+	}
+	if err := generatedFile.Close(); err != nil {
+		log.Fatalf("Failed to close file: %s", err)
 	}
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Upload file /tmp/helloworld.txt to S3")
-	if err := t.UploadFileToS3WithContext(ctx, bucketName, "helloworld.txt", "/tmp/helloworld.txt"); err != nil {
+	if err := t.UploadFileToS3WithContext(ctx, env.Bucket, "helloworld.txt", "/tmp/helloworld.txt"); err != nil {
 		log.Fatalf("Failed to upload file to S3: %s", err)
 	}
 	log.Println("✓ Upload successful")
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Download file helloworld.txt from S3")
-	if err := t.DownloadFileFromS3WithContext(ctx, bucketName, "helloworld.txt", "/tmp/helloworld2.txt"); err != nil {
+	if err := t.DownloadFileFromS3WithContext(ctx, env.Bucket, "helloworld.txt", "/tmp/helloworld2.txt"); err != nil {
 		log.Fatalf("Failed to download file from S3: %s", err)
 	}
 	log.Println("✓ Download successful")
@@ -84,13 +78,13 @@ func main() {
 	}
 
 	fmt.Println(strings.Repeat("-", 80))
-	log.Printf("List objects in bucket %q\n", bucketName)
-	objs, err := t.ListFilesInBucketWithContext(ctx, bucketName)
+	log.Printf("List objects in bucket %q\n", env.Bucket)
+	objs, err := t.ListFilesInBucketWithContext(ctx, env.Bucket)
 	if err != nil {
-		log.Fatalf("Failed to list objects in bucket %q: %s", bucketName, err)
+		log.Fatalf("Failed to list objects in bucket %q: %s", env.Bucket, err)
 	}
 
-	log.Printf("Objects in %q:\n", bucketName)
+	log.Printf("Objects in %q:\n", env.Bucket)
 	if len(objs) == 0 {
 		log.Println("  (no objects found)")
 	} else {
@@ -102,7 +96,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Copy file in S3")
-	if err := t.CopyFileInS3WithContext(ctx, bucketName, "helloworld.txt", "helloworld-copy.txt"); err != nil {
+	if err := t.CopyFileInS3WithContext(ctx, env.Bucket, "helloworld.txt", "helloworld-copy.txt"); err != nil {
 		log.Printf("⚠ Failed to copy file in S3: %s", err)
 	} else {
 		log.Println("✓ Copy successful")
@@ -110,7 +104,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Move file in S3 (copy then delete)")
-	if err := t.MoveFileInS3WithContext(ctx, bucketName, "helloworld-copy.txt", "helloworld-moved.txt"); err != nil {
+	if err := t.MoveFileInS3WithContext(ctx, env.Bucket, "helloworld-copy.txt", "helloworld-moved.txt"); err != nil {
 		log.Printf("⚠ Failed to move file in S3: %s", err)
 	} else {
 		log.Println("✓ Move successful")
@@ -118,7 +112,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Delete file helloworld.txt from S3")
-	if err := t.DeleteFileInS3WithContext(ctx, bucketName, "helloworld.txt"); err != nil {
+	if err := t.DeleteFileInS3WithContext(ctx, env.Bucket, "helloworld.txt"); err != nil {
 		log.Printf("⚠ Failed to delete file in S3: %s", err)
 	} else {
 		log.Println("✓ Delete successful")
@@ -126,7 +120,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Delete file helloworld-moved.txt from S3")
-	if err := t.DeleteFileInS3WithContext(ctx, bucketName, "helloworld-moved.txt"); err != nil {
+	if err := t.DeleteFileInS3WithContext(ctx, env.Bucket, "helloworld-moved.txt"); err != nil {
 		log.Printf("⚠ Failed to delete file in S3: %s", err)
 	} else {
 		log.Println("✓ Delete successful")
@@ -134,7 +128,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Delete local file /tmp/helloworld.txt")
-	if err := u.Files().RemoveFile("/tmp/helloworld.txt"); err != nil {
+	if err := os.Remove("/tmp/helloworld.txt"); err != nil {
 		log.Printf("⚠ Failed to delete local file: %s", err)
 	} else {
 		log.Println("✓ Local file deleted")
@@ -142,7 +136,7 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("Delete local file /tmp/helloworld2.txt")
-	if err := u.Files().RemoveFile("/tmp/helloworld2.txt"); err != nil {
+	if err := os.Remove("/tmp/helloworld2.txt"); err != nil {
 		log.Printf("⚠ Failed to delete local file: %s", err)
 	} else {
 		log.Println("✓ Local file deleted")
@@ -150,13 +144,6 @@ func main() {
 
 	fmt.Println(strings.Repeat("-", 80))
 	log.Println("✅ All operations completed successfully!")
-}
-
-func envOrDefault(key, fallback string) string {
-	if value := os.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }
 
 func GenRandomLorem(wordCount int) string {
@@ -172,8 +159,6 @@ func GenRandomLorem(wordCount int) string {
 	}
 
 	var loremText []string
-	caser := cases.Title(language.English)
-
 	for i := 0; i < wordCount; i++ {
 		word := loremWords[rand.Intn(len(loremWords))]
 		loremText = append(loremText, word)
@@ -186,7 +171,7 @@ func GenRandomLorem(wordCount int) string {
 
 	// Capitalize first word
 	if len(loremText) > 0 {
-		loremText[0] = caser.String(loremText[0])
+		loremText[0] = strings.ToUpper(loremText[0][:1]) + loremText[0][1:]
 	}
 
 	// Ensure it ends with a period

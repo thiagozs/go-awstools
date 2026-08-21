@@ -4,32 +4,22 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"os"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/thiagozs/go-awstools"
+	"github.com/thiagozs/go-awstools/examples/internal/exampleconfig"
 )
 
 func main() {
-	accessKeyID := os.Getenv("AWS_ACCESS_KEY_ID")
-	secretAccessKey := os.Getenv("AWS_SECRET_ACCESS_KEY")
-	sessionToken := os.Getenv("AWS_SESSION_TOKEN")
-	endpoint := os.Getenv("AWS_S3_ENDPOINT")
-	bucketName := "estellarx"
+	env := exampleconfig.Load("estellarx")
 	fileName := "helloworld.txt"
 
-	opts := []awstools.Options{
-		awstools.WithRegion("us-east-1"),
-		awstools.WithAccessKeyID(accessKeyID),
-		awstools.WithSecretKey(secretAccessKey),
-		awstools.WithSessionToken(sessionToken),
-		awstools.WithEndpoint(endpoint),
-		awstools.WithDisableSSL(true),
-		awstools.WithAmountWorkersRLS(8), // 8 workers paralelos
-		awstools.WithBufferLimit(1000),   // Buffer de 1000 linhas
-	}
+	opts := append(env.Options(),
+		awstools.WithAmountWorkersRLS(8),
+		awstools.WithBufferLimit(1000),
+	)
 
 	t, err := awstools.NewAWSTools(opts...)
 	if err != nil {
@@ -40,10 +30,10 @@ func main() {
 	defer cancel()
 
 	// Verificar se o arquivo existe
-	log.Printf("Checking if file %q exists in bucket %q...\n", fileName, bucketName)
-	objs, err := t.ListFilesInBucketWithContext(ctx, bucketName)
+	log.Printf("Checking if file %q exists in bucket %q...\n", fileName, env.Bucket)
+	objs, err := t.ListFilesInBucketWithContext(ctx, env.Bucket)
 	if err != nil {
-		log.Fatalf("Failed to list files: %s", err)
+		log.Fatalf("Failed to list files in bucket %q: %s", env.Bucket, err)
 	}
 
 	fileExists := false
@@ -56,7 +46,7 @@ func main() {
 	}
 
 	if !fileExists {
-		log.Fatalf("File %q not found in bucket %q. Please run the upload example first.", fileName, bucketName)
+		log.Fatalf("File %q not found in bucket %q. Please run the upload example first.", fileName, env.Bucket)
 	}
 
 	fmt.Println(strings.Repeat("-", 80))
@@ -138,7 +128,7 @@ func main() {
 	}
 
 	// Start streaming
-	errorChan := t.ReadFileStreamFromS3WithContext(ctx, bucketName, fileName, callback)
+	errorChan := t.ReadFileStreamFromS3WithContext(ctx, env.Bucket, fileName, callback)
 
 	// Wait for completion and handle errors
 	for err := range errorChan {

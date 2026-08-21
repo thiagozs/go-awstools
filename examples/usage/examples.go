@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"sync/atomic"
 	"time"
 
 	"github.com/thiagozs/go-awstools"
@@ -19,7 +20,6 @@ func main() {
 		awstools.WithRegion("us-east-1"),
 		// Para MinIO ou S3 customizado:
 		// WithEndpoint("http://localhost:9000"),
-		// WithDisableSSL(true),
 	)
 	if err != nil {
 		log.Fatalf("Failed to create AWS tools: %v", err)
@@ -83,10 +83,10 @@ func main() {
 	// ============================================
 	// EXEMPLO 6: Ler arquivo linha por linha (streaming)
 	// ============================================
-	lineCount := 0
+	var lineCount atomic.Int64
 	callback := func(line string) error {
-		lineCount++
-		fmt.Printf("Processing line %d: %s", lineCount, line)
+		currentLine := lineCount.Add(1)
+		fmt.Printf("Processing line %d: %s", currentLine, line)
 		// Processar a linha aqui
 		return nil
 	}
@@ -110,7 +110,7 @@ func main() {
 
 	callback2 := func(line string) error {
 		// Simular condição de cancelamento
-		if lineCount > 1000 {
+		if lineCount.Load() > 1000 {
 			cancel2() // Cancelar o context
 			return fmt.Errorf("stopping after 1000 lines")
 		}
@@ -162,7 +162,6 @@ func main() {
 		awstools.WithSecretKey("minioadmin"),
 		awstools.WithRegion("us-east-1"),
 		awstools.WithEndpoint("http://localhost:9000"),
-		awstools.WithDisableSSL(true),
 	)
 	if err != nil {
 		log.Fatalf("Failed to create MinIO tools: %v", err)
@@ -199,7 +198,7 @@ func main() {
 // ============================================
 // EXEMPLO 14: Processamento paralelo com streaming
 // ============================================
-func parallelStreamProcessing() {
+func parallelStreamProcessing() { //nolint:unused // Example kept for documentation.
 	tools, err := awstools.NewAWSTools(
 		awstools.WithAccessKeyID("your-key"),
 		awstools.WithSecretKey("your-secret"),

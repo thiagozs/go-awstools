@@ -32,11 +32,16 @@ Acesse o console: <http://localhost:9001>
 # Para MinIO local
 export AWS_ACCESS_KEY_ID=minioadmin
 export AWS_SECRET_ACCESS_KEY=minioadmin
+export AWS_REGION=us-east-1
 export AWS_S3_ENDPOINT=http://localhost:9000
+export AWS_S3_BUCKET=estellarx
+export AWS_TEST_BUCKET=estellarx
 
 # Para AWS S3 real
 export AWS_ACCESS_KEY_ID=sua-access-key
 export AWS_SECRET_ACCESS_KEY=sua-secret-key
+export AWS_REGION=us-east-1
+export AWS_S3_BUCKET=seu-bucket
 # AWS_S3_ENDPOINT não é necessário para S3 real
 ```
 
@@ -55,7 +60,7 @@ go mod init seu-projeto  # se ainda não existe
 # Adicionar dependências
 go get github.com/aws/aws-sdk-go-v2/config
 go get github.com/aws/aws-sdk-go-v2/service/s3
-go get github.com/aws/aws-sdk-go-v2/feature/s3/manager
+go get github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager
 go get github.com/aws/aws-sdk-go-v2/credentials
 
 # Ou use o Makefile
@@ -79,14 +84,13 @@ import (
 )
 
 func main() {
-    // Configurar AWS Tools
-    tools, err := awstools.NewAWSTools(
-        awstools.WithRegion("us-east-1"),
-        awstools.WithAccessKeyID(os.Getenv("AWS_ACCESS_KEY_ID")),
-        awstools.WithSecretKey(os.Getenv("AWS_SECRET_ACCESS_KEY")),
-        awstools.WithEndpoint(os.Getenv("AWS_S3_ENDPOINT")),
-        awstools.WithDisableSSL(true), // Apenas para MinIO local
-    )
+    opts := []awstools.Option{
+        awstools.WithRegion(os.Getenv("AWS_REGION")),
+    }
+    if endpoint := os.Getenv("AWS_S3_ENDPOINT"); endpoint != "" {
+        opts = append(opts, awstools.WithEndpoint(endpoint))
+    }
+    tools, err := awstools.NewAWSTools(opts...)
     if err != nil {
         log.Fatal(err)
     }
@@ -95,14 +99,15 @@ func main() {
     defer cancel()
 
     // Upload
-    err = tools.UploadFileToS3WithContext(ctx, "estellarx", "test.txt", "local.txt")
+    bucket := os.Getenv("AWS_S3_BUCKET")
+    err = tools.UploadFileToS3WithContext(ctx, bucket, "test.txt", "local.txt")
     if err != nil {
         log.Fatal(err)
     }
     log.Println("✓ Upload bem-sucedido!")
 
     // Download
-    err = tools.DownloadFileFromS3WithContext(ctx, "estellarx", "test.txt", "downloaded.txt")
+    err = tools.DownloadFileFromS3WithContext(ctx, bucket, "test.txt", "downloaded.txt")
     if err != nil {
         log.Fatal(err)
     }
@@ -228,11 +233,9 @@ docker exec minio-dev mc mb local/seu-bucket
 
 ### SSL Certificate Error
 
-Adicione `WithDisableSSL(true)` para MinIO local:
-
-```go
-awstools.WithDisableSSL(true)
-```
+O esquema de `AWS_S3_ENDPOINT` controla o transporte: use `http://` somente no
+MinIO local sem TLS. Para um endpoint `https://`, configure a CA confiável no
+sistema ou no cliente HTTP; não force `WithDisableSSL(true)`.
 
 ## Próximos Passos
 
